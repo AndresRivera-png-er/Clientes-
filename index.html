@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gestión de Clientes - Firebase</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #f4f7f6;
+            margin: 0;
+            padding: 20px;
+            color: #333;
+        }
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+            background: #fff;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        h2, h3 {
+            color: #2c3e50;
+            border-bottom: 2px solid #ecf0f1;
+            padding-bottom: 8px;
+        }
+        form {
+            display: grid;
+            gap: 15px;
+            margin-bottom: 30px;
+        }
+        .form-group {
+            display: flex;
+            flex-direction: column;
+        }
+        label {
+            font-weight: bold;
+            margin-bottom: 5px;
+        }
+        input {
+            padding: 10px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            font-size: 14px;
+        }
+        button {
+            padding: 10px 15px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 14px;
+        }
+        .btn-primary { background-color: #3498db; color: white; }
+        .btn-primary:hover { background-color: #2980b9; }
+        .btn-success { background-color: #2ecc71; color: white; }
+        .btn-success:hover { background-color: #27ae60; }
+        .btn-danger { background-color: #e74c3c; color: white; padding: 5px 10px; }
+        .btn-danger:hover { background-color: #c0392b; }
+        .btn-warning { background-color: #f39c12; color: white; padding: 5px 10px; margin-right: 5px; }
+        .btn-warning:hover { background-color: #d35400; }
+        
+        .search-box {
+            margin-bottom: 20px;
+            width: 100%;
+            box-sizing: border-box;
+            padding: 10px;
+            font-size: 14px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+        }
+        
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 30px;
+        }
+        th, td {
+            padding: 12px;
+            text-align: left;
+            border-bottom: 1px solid #ddd;
+        }
+        th { background-color: #f2f2f2; }
+        
+        .history-section {
+            background-color: #f9f9f9;
+            padding: 15px;
+            border-radius: 6px;
+            border-left: 4px solid #7f8c8d;
+        }
+        .deleted-item {
+            color: #7f8c8d;
+            font-style: italic;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>Registro de Clientes (Firebase Cloud)</h2>
+    
+    <form id="clientForm">
+        <input type="hidden" id="clientId">
+        <div class="form-group">
+            <label for="name">Nombre Completo:</label>
+            <input type="text" id="name" required placeholder="Ej. Juan Pérez">
+        </div>
+        <div class="form-group">
+            <label for="phone">Teléfono:</label>
+            <input type="tel" id="phone" required placeholder="Ej. 3001234567">
+        </div>
+        <div class="form-group">
+            <label for="email">Correo Electrónico:</label>
+            <input type="email" id="email" required placeholder="Ej. juan@correo.com">
+        </div>
+        <button type="submit" id="submitBtn" class="btn-success">Guardar Cliente</button>
+        <button type="button" id="cancelBtn" class="btn-primary" style="display:none;" onclick="resetForm()">Cancelar Edición</button>
+    </form>
+
+    <h2>Base de Datos General</h2>
+    <input type="text" id="search" class="search-box" placeholder="Buscar por nombre, teléfono o email...">
+
+    <table id="clientTable">
+        <thead>
+            <tr>
+                <th>Nombre</th>
+                <th>Teléfono</th>
+                <th>Email</th>
+                <th>Acciones</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr><td colspan="4" style="text-align:center;">Cargando clientes desde la nube...</td></tr>
+        </tbody>
+    </table>
+
+    <div class="history-section">
+        <h3>Historial de Registros Eliminados</h3>
+        <table id="historyTable">
+            <thead>
+                <tr>
+                    <th>Nombre</th>
+                    <th>Teléfono</th>
+                    <th>Email</th>
+                    <th>Fecha de Eliminación</th>
+                </tr>
+            </thead>
+            <tbody>
+                </tbody>
+        </table>
+    </div>
+</div>
+
+<script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+    import { getAnalytics } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-analytics.js";
+    import { 
+        getFirestore, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot 
+    } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+    // Configuración con tus credenciales asignadas
+    const firebaseConfig = {
+        apiKey: "AIzaSyBuUkPeEbk-Gj1xRViIZUaLpwLOcxBeH08",
+        authDomain: "clientes-d611f.firebaseapp.com",
+        projectId: "clientes-d611f",
+        storageBucket: "clientes-d611f.firebasestorage.app",
+        messagingSenderId: "732388749143",
+        appId: "1:732388749143:web:89215a10ad708ea0dbd812",
+        measurementId: "G-0SX2HFJQT9"
+    };
+
+    // Inicializar los servicios de Firebase
+    const app = initializeApp(firebaseConfig);
+    const analytics = getAnalytics(app);
+    const db = getFirestore(app);
+
+    // Conexiones a las colecciones correspondientes en Firestore
+    const clientsCollection = collection(db, "clientes");
+    const historyCollection = collection(db, "historial_eliminados");
+
+    // Array en memoria local para gestionar la barra de búsqueda instantánea
+    let localClientsArray = [];
+
+    const clientForm = document.getElementById('clientForm');
+    const submitBtn = document.getElementById('submitBtn');
+    const cancelBtn = document.getElementById('cancelBtn');
+    const searchInput = document.getElementById('search');
+
+    // --- ESCUCHAR LA COLECCIÓN DE CLIENTES ACTIVOS ---
+    onSnapshot(clientsCollection, (snapshot) => {
+        localClientsArray = [];
+        snapshot.forEach((doc) => {
+            localClientsArray.push({ id: doc.id, ...doc.data() });
+        });
+        renderClientTable(localClientsArray);
+    });
+
+    // --- ESCUCHAR LA COLECCIÓN DE HISTORIAL ---
+    onSnapshot(historyCollection, (snapshot) => {
+        const historyTableBody = document.querySelector('#historyTable tbody');
+        historyTableBody.innerHTML = '';
+        
+        if(snapshot.empty) {
+            historyTableBody.innerHTML = `<tr><td colspan="4" style="text-align:center;" class="deleted-item">El historial está vacío.</td></tr>`;
+            return;
+        }
+
+        snapshot.forEach((doc) => {
+            const item = doc.data();
+            historyTableBody.innerHTML += `
+                <tr class="deleted-item">
+                    <td>${item.name}</td>
+                    <td>${item.phone}</td>
+                    <td>${item.email}</td>
+                    <td>${item.deletedAt}</td>
+                </tr>
+            `;
+        });
+    });
+
+    // --- CONTROLADOR DE ENVÍO DE FORMULARIO (Crear / Editar) ---
+    clientForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        
+        const id = document.getElementById('clientId').value;
+        const name = document.getElementById('name').value;
+        const phone = document.getElementById('phone').value;
+        const email = document.getElementById('email').value;
+
+        const clientData = { name, phone, email };
+
+        try {
+            if (id) {
+                // Modo modificación
+                const docRef = doc(db, "clientes", id);
+                await updateDoc(docRef, clientData);
+            } else {
+                // Modo nuevo registro
+                await addDoc(clientsCollection, clientData);
+            }
+            resetForm();
+        } catch (error) {
+            console.error("Error al procesar operación en Cloud: ", error);
+            alert("No se pudo conectar con Firestore. Revisa tus reglas de seguridad.");
+        }
+    });
+
+    // --- EXTRAER DATOS A LA INTERFAZ PARA EDITAR ---
+    window.editClient = function(id) {
+        const client = localClientsArray.find(c => c.id === id);
+        if (client) {
+            document.getElementById('clientId').value = client.id;
+            document.getElementById('name').value = client.name;
+            document.getElementById('phone').value = client.phone;
+            document.getElementById('email').value = client.email;
+            
+            submitBtn.textContent = "Actualizar Cliente";
+            submitBtn.className = "btn-warning";
+            cancelBtn.style.display = "inline-block";
+        }
+    }
+
+    // --- TRANSFERIR REGISTRO AL HISTORIAL Y BORRAR DE ACTIVOS ---
+    window.deleteClient = async function(id) {
+        const client = localClientsArray.find(c => c.id === id);
+        if (client) {
+            if (confirm(`¿Proceder a eliminar permanentemente a ${client.name}?`)) {
+                try {
+                    // 1. Guardar copia de seguridad en el historial
+                    await addDoc(historyCollection, {
+                        name: client.name,
+                        phone: client.phone,
+                        email: client.email,
+                        deletedAt: new Date().toLocaleString()
+                    });
+
+                    // 2. Remover de la lista general activa
+                    const docRef = doc(db, "clientes", id);
+                    await deleteDoc(docRef);
+                } catch (error) {
+                    console.error("Error al remover documento: ", error);
+                }
+            }
+        }
+    }
+
+    // --- PINTAR LOS REGISTROS EN LA TABLA ---
+    function renderClientTable(data) {
+        const clientTableBody = document.querySelector('#clientTable tbody');
+        clientTableBody.innerHTML = '';
+
+        if (data.length === 0) {
+            clientTableBody.innerHTML = `<tr><td colspan="4" style="text-align:center;">No se hallaron registros válidos.</td></tr>`;
+            return;
+        }
+
+        data.forEach(client => {
+            clientTableBody.innerHTML += `
+                <tr>
+                    <td>${client.name}</td>
+                    <td>${client.phone}</td>
+                    <td>${client.email}</td>
+                    <td>
+                        <button class="btn-warning" onclick="editClient('${client.id}')">Modificar</button>
+                        <button class="btn-danger" onclick="deleteClient('${client.id}')">Eliminar</button>
+                    </td>
+                </tr>
+            `;
+        });
+    }
+
+    // --- FILTRADO DE LA TABLA POR ENTRADA DE TEXTO ---
+    searchInput.addEventListener('input', (e) => {
+        const query = e.target.value.toLowerCase();
+        const filtered = localClientsArray.filter(c => 
+            c.name.toLowerCase().includes(query) || 
+            c.phone.toLowerCase().includes(query) || 
+            c.email.toLowerCase().includes(query)
+        );
+        renderClientTable(filtered);
+    });
+
+    // --- RESTABLECER FORMULARIO A SU ESTADO INICIAL ---
+    window.resetForm = function() {
+        clientForm.reset();
+        document.getElementById('clientId').value = '';
+        submitBtn.textContent = "Guardar Cliente";
+        submitBtn.className = "btn-success";
+        cancelBtn.style.display = "none";
+    }
+</script>
+
+</body>
+</html>
